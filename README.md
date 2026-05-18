@@ -104,6 +104,96 @@ GMAIL_CREDENTIALS_PATH=./personal/credentials.json GMAIL_TOKEN_PATH=./personal/t
 }
 ```
 
+## Docker
+
+A self-contained Docker image is provided so you can run the server without Node or any other dependency on the host. The image bundles the build and exposes two entrypoints: the stdio MCP server (default) and the one-time OAuth flow.
+
+### 1. Build the image
+
+```bash
+git clone https://github.com/wolfgang-alpha/gmail-mcp.git
+cd gmail-mcp
+docker build -t gmail-mcp:latest .
+```
+
+### 2. Place credentials and run the OAuth flow
+
+Put the `credentials.json` you downloaded from Google Cloud Console into a `data/` directory next to the repo (this directory will also hold `token.json` after auth):
+
+```bash
+mkdir -p data
+cp /path/to/credentials.json data/credentials.json
+```
+
+Run the auth container. The OAuth callback runs on port 3456, so map it through to the host and open the printed URL in your browser:
+
+```bash
+docker run --rm -it -p 3456:3456 \
+  -v "$(pwd)/data:/app/data" \
+  gmail-mcp:latest dist/auth.js
+```
+
+After consenting, `data/token.json` is written. The token auto-refreshes, so you only need to do this once per account.
+
+`docker compose run --rm --service-ports auth` does the same thing if you prefer compose.
+
+### 3. Wire the container into Claude Code
+
+Add this to `~/.claude/settings.json`, replacing `/abs/path/to/gmail-mcp/data` with the absolute path to your `data/` directory:
+
+```json
+{
+  "mcpServers": {
+    "gmail": {
+      "type": "stdio",
+      "command": "docker",
+      "args": [
+        "run", "--rm", "-i",
+        "-v", "/abs/path/to/gmail-mcp/data:/app/data",
+        "gmail-mcp:latest"
+      ]
+    }
+  }
+}
+```
+
+Notes on the `docker run` flags:
+
+- `-i` keeps stdin open so MCP can talk to the server over stdio.
+- `--rm` cleans up the container when Claude Code disconnects.
+- Do **not** pass `-t` — a TTY corrupts the JSON-RPC framing.
+- The volume mount points the in-container `/app/data` at the host directory holding `credentials.json` and `token.json`.
+
+Restart Claude Code and ask it to run `gmail_get_profile` to verify.
+
+### Multiple accounts with Docker
+
+Run the auth flow against a different data directory, then register a second `mcpServers` entry pointing at that directory:
+
+```bash
+mkdir -p data-personal
+cp /path/to/other/credentials.json data-personal/credentials.json
+docker run --rm -it -p 3456:3456 \
+  -v "$(pwd)/data-personal:/app/data" \
+  gmail-mcp:latest dist/auth.js
+```
+
+```json
+{
+  "mcpServers": {
+    "gmail-personal": {
+      "type": "stdio",
+      "command": "docker",
+      "args": [
+        "run", "--rm", "-i",
+        "-v", "/abs/path/to/gmail-mcp/data-personal:/app/data",
+        "gmail-mcp:latest"
+      ]
+    }
+  }
+}
+```
+
 ## Tools
 
 | Tool | Description |

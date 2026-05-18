@@ -1,0 +1,27 @@
+# Convenience compose file. Two services share the same image and ./data volume.
+#
+#   docker compose build                  # build the image once
+#   docker compose run --rm --service-ports auth   # one-time OAuth flow
+#   docker compose run --rm -T mcp        # smoke-test the stdio server (Ctrl-D to exit)
+#
+# In normal use, Claude Code spawns the MCP server directly with `docker run`
+# (see README) -- this compose file is for setup and local debugging.
+
+services:
+  auth:
+    build: .
+    image: gmail-mcp:latest
+    command: ["dist/auth.js"]
+    ports:
+      - "3456:3456"
+    volumes:
+      - ./data:/app/data
+
+  mcp:
+    build: .
+    image: gmail-mcp:latest
+    command: ["dist/index.js"]
+    stdin_open: true
+    tty: false
+    volumes:
+      - ./data:/app/data

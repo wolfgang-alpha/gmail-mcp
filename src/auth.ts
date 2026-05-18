@@ -86,7 +86,12 @@ async function runAuthFlow() {
   });
 
   server.listen(3456, async () => {
-    await open(authUrl);
+    try {
+      await open(authUrl);
+    } catch {
+      // Headless environment (e.g. Docker without xdg-utils) — the URL is
+      // already printed above so the user can open it manually on the host.
+    }
   });
 
   const code = await codePromise;
